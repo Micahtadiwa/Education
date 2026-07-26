@@ -1,0 +1,94 @@
+// EduSphere Zimbabwe — Prisma schema
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Mirrors the 5 frontend roles (src/types/user.ts).
+// Publisher was folded into SELLER; School Administrator was removed.
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+  PARENT
+  SELLER
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  email              String   @unique
+  passwordHash       String
+  firstName          String
+  lastName           String
+  role               UserRole @default(STUDENT)
+  avatarUrl          String?
+  bio                String?
+  phone              String?
+  isActive           Boolean  @default(true)
+  isEmailVerified    Boolean  @default(false)
+  isTwoFactorEnabled Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
+  uploads       Upload[]
+
+  @@index([role])
+  @@map("users")
+}
+
+// Who can see an uploaded resource.
+enum UploadVisibility {
+  PRIVATE
+  SCHOOL
+  PUBLIC
+}
+
+/// An uploaded educational file plus its curriculum metadata. The binary lives
+/// in local storage (UPLOAD_DIR) keyed by `storedName`; this row is the record.
+model Upload {
+  id           String           @id @default(cuid())
+  title        String
+  description  String?
+  // Stored file
+  originalName String
+  storedName   String           @unique
+  mimeType     String
+  size         Int
+  // Curriculum metadata (Zim syllabus + HBC)
+  subject      String?
+  gradeLevel   String?
+  curriculum   String?
+  tags         String[]
+  visibility   UploadVisibility @default(PRIVATE)
+  downloadCount Int             @default(0)
+  ownerId      String
+  owner        User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([ownerId])
+  @@index([visibility])
+  @@map("uploads")
+}
+
+/// Persisted refresh tokens (hashed) so sessions can be rotated and revoked
+/// on logout. One row per issued refresh token.
+model RefreshToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
